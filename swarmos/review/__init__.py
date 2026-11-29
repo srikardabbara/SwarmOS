@@ -13,7 +13,9 @@ def review_trace(trace: Trace, expectations: list[dict[str, Any]] | None = None)
     """Run deterministic checks, then an LLM review when an API key is set.
 
     A missing key or a failed model call does not drop the heuristic findings.
-    YAML pass/fail stays independent of this review.
+    YAML pass/fail stays independent of this review. Model findings that could
+    not be checked against the trace are kept with ``verified`` set to False and
+    are left out of the counts.
     """
     expectations = expectations or []
     findings = heuristic_findings(trace, expectations)
@@ -30,24 +32,33 @@ def review_trace(trace: Trace, expectations: list[dict[str, Any]] | None = None)
             status = "partial"
             note = f"LLM review failed: {error}"
         else:
-            findings.extend(_without_duplicates(findings, extra))
+            findings = merge_findings(findings, extra)
 
     return _payload(findings, status, note)
 
 
-def _without_duplicates(
+def merge_findings(
     existing: list[CommunicationFinding],
     extra: list[CommunicationFinding],
 ) -> list[CommunicationFinding]:
-    seen = {(item.category, tuple(item.agents), item.message) for item in existing}
-    unique = []
+    """Fold a model finding into the matching finding instead of listing it twice.
+
+    Two findings match when they share a category and the same agents. Evidence
+    from a confirmed model finding is added to the match. An unconfirmed repeat
+    adds nothing and is dropped.
+    """
+    merged = list(existing)
     for item in extra:
-        key = (item.category, tuple(item.agents), item.message)
-        if key in seen:
+        key = (item.category, frozenset(item.agents))
+        match = next((found for found in merged if (found.category, frozenset(found.agents)) == key), None)
+        if match is None:
+            merged.append(item)
             continue
-        seen.add(key)
-        unique.append(item)
-    return unique
+        if not item.verified or not match.verified:
+            continue
+        known = {(entry.event_id, entry.quote) for entry in match.evidence}
+        match.evidence.extend(entry for entry in item.evidence if (entry.event_id, entry.quote) not in known)
+    return merged
 
 
 def _payload(
@@ -55,13 +66,13 @@ def _payload(
     status: str,
     note: str | None,
 ) -> dict[str, Any]:
-    error_count = sum(1 for item in findings if item.severity == "error")
-    waste_count = sum(1 for item in findings if item.severity == "waste")
+    confirmed = [item for item in findings if item.verified]
     payload: dict[str, Any] = {
         "status": status,
         "findings": [item.model_dump() for item in findings],
-        "error_count": error_count,
-        "waste_count": waste_count,
+        "error_count": sum(1 for item in confirmed if item.severity == "error"),
+        "waste_count": sum(1 for item in confirmed if item.severity == "waste"),
+        "unconfirmed_count": len(findings) - len(confirmed),
     }
     if note:
         payload["note"] = note

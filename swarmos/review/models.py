@@ -22,8 +22,20 @@ REVIEW_CATEGORIES = {
 }
 
 
+class Evidence(BaseModel):
+    """Words from one event on the trace that back a finding."""
+
+    event_id: str
+    agent: Optional[str] = None
+    quote: str
+
+
 class CommunicationFinding(BaseModel):
-    """One problem in how agents communicated during a run."""
+    """One problem in how agents communicated during a run.
+
+    ``verified`` is False only for a model finding whose events, agents, or
+    quotes could not be found on the trace.
+    """
 
     id: str = Field(default_factory=lambda: str(uuid4()))
     severity: FindingSeverity
@@ -34,4 +46,6 @@ class CommunicationFinding(BaseModel):
     steps: List[str] = Field(default_factory=list)
     fix: Optional[Dict[str, Any]] = None
     event_ids: List[str] = Field(default_factory=list)
+    evidence: List[Evidence] = Field(default_factory=list)
+    verified: bool = True
     source: FindingSource

@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { SiteHeader } from '@/components/SiteHeader';
+import { connectionExports } from '@/lib/site';
 
 export const metadata: Metadata = {
   title: 'Instructions',
@@ -42,10 +43,11 @@ export default function StartPage() {
           Connect a project to SwarmOS
         </h1>
         <p className="mt-4 text-slate-300 leading-relaxed">
-          Do this once. The project key is created on{' '}
-          <Link href="/" className="text-blue-300 hover:text-blue-200">Runs</Link>.
+          Do this once. Sign in, create the project under your account, and copy its key from{' '}
+          <Link href="/runs" className="text-blue-300 hover:text-blue-200">Runs</Link>.
           LANGSMITH_PROJECT is the agent name, the ID beside that name, or the Tracing page address.
           After that, <span className="text-slate-100">swarmos langsmith</span> reads the newest row and posts the analysis to Runs.
+          Add <span className="text-slate-100">--last 10</span> for several runs, or <span className="text-slate-100">--watch</span> to analyze each new run as it finishes.
         </p>
 
         <ol className="mt-10 space-y-8">
@@ -57,9 +59,9 @@ export default function StartPage() {
                 This key is what lets the analysis show up on this website. You create it once.
               </p>
               <Callout from={false} title="Do this on SwarmOS">
-                Click <Link href="/" className="text-blue-300 hover:text-blue-200">Runs</Link>.
-                Under Create a project, type the name of your LangSmith project.
-                Click Create project key. Copy the key that starts with <span className="text-slate-100">swarmos_</span> into Notes.
+                Create an account or log in, then open <Link href="/runs" className="text-blue-300 hover:text-blue-200">Runs</Link>.
+                Type the name of your LangSmith project and click Project.
+                Copy the key that starts with <span className="text-slate-100">swarmos_</span> into Notes.
                 SwarmOS shows it once.
               </Callout>
             </div>
@@ -91,11 +93,7 @@ export default function StartPage() {
                 Run this in any folder. Put your LangSmith key on the blank line, and put the agent name, or the ID beside it, in quotes.
               </p>
               <pre className="mt-3 overflow-x-auto rounded-lg border border-slate-700/40 bg-slate-950/70 p-4 text-sm leading-relaxed text-slate-200">
-                <code>{`pip install swarmos
-export LANGSMITH_API_KEY=
-export LANGSMITH_PROJECT="your agent name"
-export SWARMOS_API_URL=${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'}
-export SWARMOS_API_KEY=`}</code>
+                <code>{connectionExports()}</code>
               </pre>
             </div>
           </li>
@@ -105,11 +103,22 @@ export SWARMOS_API_KEY=`}</code>
             <div>
               <h2 className="text-lg font-medium text-slate-100">Run the analysis whenever you want one</h2>
               <p className="mt-1 text-sm leading-relaxed text-slate-400">
-                This reads the newest row on that Tracing page: the instructions, the tools, and what each agent passed on. Run it again after the agent has a new conversation.
+                This reads the newest finished row on that Tracing page: the instructions, the tools, and what each agent passed on. Run it again after the agent has a new conversation.
               </p>
               <pre className="mt-3 overflow-x-auto rounded-lg border border-slate-700/40 bg-slate-950/70 p-4 text-sm leading-relaxed text-slate-200">
                 <code>swarmos langsmith</code>
               </pre>
+              <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                <CommandOption command="swarmos langsmith --last 10" title="Several runs at once">
+                  Analyzes the 10 newest finished runs, up to 50. Use it after a day of testing to see whether a handoff problem repeats.
+                </CommandOption>
+                <CommandOption command="swarmos langsmith --watch" title="Every new run">
+                  Leave the terminal open. Each run is analyzed when it finishes and appears on Runs. Add --every 30 to check every 30 seconds. Ctrl+C stops it.
+                </CommandOption>
+              </div>
+              <p className="mt-3 text-xs leading-relaxed text-slate-500">
+                The exports last as long as that terminal window. In a new window, paste them again before running the command.
+              </p>
             </div>
           </li>
         </ol>
@@ -119,7 +128,7 @@ export SWARMOS_API_KEY=`}</code>
           <h2 className="mt-1 text-xl font-medium text-slate-100">Open it on Runs</h2>
           <p className="mt-2 text-sm leading-relaxed text-slate-300">
             The command prints a link. Open it, or click{' '}
-            <Link href="/" className="text-blue-300 hover:text-blue-200">Runs</Link>, then Refresh, then the new row.
+            <Link href="/runs" className="text-blue-300 hover:text-blue-200">Runs</Link> while signed in. New analyses appear there automatically.
           </p>
           <ul className="mt-4 space-y-2 text-sm text-slate-200">
             <li>
@@ -140,6 +149,16 @@ export SWARMOS_API_KEY=`}</code>
           </p>
         </section>
       </div>
+    </div>
+  );
+}
+
+function CommandOption({ command, title, children }: { command: string; title: string; children: ReactNode }) {
+  return (
+    <div className="rounded-lg border border-slate-700/50 bg-slate-900/50 p-3">
+      <p className="text-xs font-semibold uppercase tracking-wide text-purple-200">{title}</p>
+      <code className="mt-2 block font-mono text-sm text-slate-100">{command}</code>
+      <p className="mt-2 text-sm leading-relaxed text-slate-400">{children}</p>
     </div>
   );
 }

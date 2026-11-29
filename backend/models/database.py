@@ -33,16 +33,47 @@ engine = create_engine(
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 
+class UserDB(Base):
+    """A SwarmOS account. Passwords are stored only as salted hashes."""
+
+    __tablename__ = "users"
+
+    id = Column(String, primary_key=True)
+    name = Column(String, nullable=False)
+    email = Column(String, nullable=False, unique=True, index=True)
+    password_hash = Column(String, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+    projects = relationship("ProjectDB", back_populates="owner")
+    sessions = relationship("AuthSessionDB", back_populates="user", cascade="all, delete-orphan")
+
+
+class AuthSessionDB(Base):
+    """One browser login. Only the hash of the session token is stored."""
+
+    __tablename__ = "auth_sessions"
+
+    id = Column(String, primary_key=True)
+    user_id = Column(String, ForeignKey("users.id"), nullable=False, index=True)
+    token_hash = Column(String, nullable=False, unique=True, index=True)
+    expires_at = Column(DateTime, nullable=False, index=True)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+    user = relationship("UserDB", back_populates="sessions")
+
+
 class ProjectDB(Base):
     """A customer project. The ingest key is stored only as a hash."""
 
     __tablename__ = "projects"
 
     id = Column(String, primary_key=True)
+    user_id = Column(String, ForeignKey("users.id"), nullable=True, index=True)
     name = Column(String, nullable=False)
     key_hash = Column(String, nullable=False, unique=True, index=True)
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
 
+    owner = relationship("UserDB", back_populates="projects")
     traces = relationship("TraceDB", back_populates="project")
 
 
@@ -107,18 +138,22 @@ class ValidationResultDB(Base):
 def init_db() -> None:
     """Initialize the database (create tables)."""
     Base.metadata.create_all(bind=engine)
-    _ensure_project_column()
+    _ensure_columns()
     print("Database initialized successfully")
 
 
-def _ensure_project_column() -> None:
-    """Add project scoping to a database created before projects existed."""
-    columns = {column["name"] for column in inspect(engine).get_columns("traces")}
-    if "project_id" in columns:
-        return
+def _ensure_columns() -> None:
+    """Add columns introduced after a local database was first created."""
     with engine.begin() as connection:
-        connection.execute(text("ALTER TABLE traces ADD COLUMN project_id VARCHAR"))
-        connection.execute(text("CREATE INDEX IF NOT EXISTS ix_traces_project_id ON traces (project_id)"))
+        trace_columns = {column["name"] for column in inspect(connection).get_columns("traces")}
+        if "project_id" not in trace_columns:
+            connection.execute(text("ALTER TABLE traces ADD COLUMN project_id VARCHAR"))
+            connection.execute(text("CREATE INDEX IF NOT EXISTS ix_traces_project_id ON traces (project_id)"))
+
+        project_columns = {column["name"] for column in inspect(connection).get_columns("projects")}
+        if "user_id" not in project_columns:
+            connection.execute(text("ALTER TABLE projects ADD COLUMN user_id VARCHAR"))
+            connection.execute(text("CREATE INDEX IF NOT EXISTS ix_projects_user_id ON projects (user_id)"))
 
 
 def get_db() -> Generator[Session, None, None]:

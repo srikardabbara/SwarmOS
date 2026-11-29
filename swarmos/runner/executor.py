@@ -235,7 +235,8 @@ class TestExecutor:
             if not findings:
                 print("  No communication findings.")
             for finding in findings:
-                print(f"  [{finding.get('severity')}] {finding.get('category')}: {finding.get('message')}")
+                label = finding.get("severity") if finding.get("verified", True) else "unconfirmed"
+                print(f"  [{label}] {finding.get('category')}: {finding.get('message')}")
                 print(f"    {finding.get('recommendation')}")
                 if finding.get("fix") and finding.get("id"):
                     print(f"    Apply on your machine: swarmos apply {result.trace.id} {finding['id']}")

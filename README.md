@@ -54,7 +54,7 @@ The site is at http://localhost:3000.
 
 ### 5. Connect the agent
 
-Open [http://localhost:3000/start](http://localhost:3000/start) and follow **Connect a project**. That page creates the SwarmOS project key and walks through the LangSmith key, the agent name or ID, and the command that reads the newest trace.
+Open [http://localhost:3000](http://localhost:3000), create an account, then open **Runs** and create a project. Copy the project key shown once. Then open [Instructions](http://localhost:3000/start) for the LangSmith key, the agent name or ID, and the command that reads the newest trace.
 
 When that page shows `pip install swarmos`, skip that line. The virtual environment from step 2 already provides the `swarmos` command. In a terminal where that environment is active, paste the rest of the exports from the page, then run:
 
@@ -63,7 +63,21 @@ source .venv/bin/activate
 swarmos langsmith
 ```
 
-Run `source` from the `SwarmOS` folder. On Windows, use `.venv\Scripts\activate`. The command prints a link. Open it, or go back to Runs and open the new row.
+Run `source` from the `SwarmOS` folder. On Windows, use `.venv\Scripts\activate`. The command prints a link. Open it while logged in, or go to **Runs** and open the new row.
+
+To analyze more than the newest run:
+
+```bash
+swarmos langsmith --last 10           # the 10 newest finished runs, up to 50
+swarmos langsmith --watch             # keep running and analyze each new run as it finishes
+swarmos langsmith --watch --every 30  # check every 30 seconds instead of 60
+```
+
+Runs still in progress are skipped until they finish. The exports only last for that terminal window, so paste them again in a new one.
+
+## Host it on the internet (free)
+
+To put SwarmOS on a public `*.vercel.app` site with a free API and Postgres, follow [DEPLOY.md](DEPLOY.md). That guide uses Vercel (website), Render (API), and Neon (database).
 
 ## License
 

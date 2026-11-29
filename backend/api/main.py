@@ -1,10 +1,12 @@
 """Main FastAPI application."""
 
+import base64
 import hashlib
 import json
 import os
+import re
 import secrets
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import List, Optional
 from uuid import uuid4
 
@@ -17,9 +19,11 @@ from sqlalchemy.orm import Session
 from swarmos.langsmith.import_trace import LangSmithImportError, import_langsmith_trace
 
 from backend.models.database import (
+    AuthSessionDB,
     EventDB,
     ProjectDB,
     TraceDB,
+    UserDB,
     ValidationResultDB,
     get_db,
     init_db,
@@ -52,6 +56,110 @@ _bearer = HTTPBearer(auto_error=False)
 def hash_key(api_key: str) -> str:
     """Hash a project ingest key. The plaintext is shown once at creation."""
     return hashlib.sha256(api_key.encode()).hexdigest()
+
+
+def _hash_secret(value: str) -> str:
+    return hashlib.sha256(value.encode()).hexdigest()
+
+
+def hash_password(password: str) -> str:
+    """Hash a password with a per-user salt. The plaintext is never stored."""
+    salt = secrets.token_bytes(16)
+    digest = hashlib.pbkdf2_hmac("sha256", password.encode(), salt, 310_000)
+    return "pbkdf2_sha256$310000${}${}".format(
+        base64.urlsafe_b64encode(salt).decode(),
+        base64.urlsafe_b64encode(digest).decode(),
+    )
+
+
+def verify_password(password: str, stored: str) -> bool:
+    try:
+        _algorithm, iterations, salt_text, digest_text = stored.split("$", 3)
+        salt = base64.urlsafe_b64decode(salt_text.encode())
+        expected = base64.urlsafe_b64decode(digest_text.encode())
+        actual = hashlib.pbkdf2_hmac("sha256", password.encode(), salt, int(iterations))
+    except (ValueError, TypeError):
+        return False
+    return secrets.compare_digest(actual, expected)
+
+
+def _create_session(db: Session, user: UserDB) -> str:
+    token = f"swarmos_session_{secrets.token_urlsafe(32)}"
+    db.add(
+        AuthSessionDB(
+            id=str(uuid4()),
+            user_id=user.id,
+            token_hash=_hash_secret(token),
+            expires_at=datetime.utcnow() + timedelta(days=30),
+        )
+    )
+    db.commit()
+    return token
+
+
+def require_session(
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(_bearer),
+    db: Session = Depends(get_db),
+) -> AuthSessionDB:
+    """Resolve a live account session, or reject it."""
+    if credentials is None or not credentials.credentials:
+        raise HTTPException(status_code=401, detail="Missing account session")
+    session = (
+        db.query(AuthSessionDB)
+        .filter(AuthSessionDB.token_hash == _hash_secret(credentials.credentials))
+        .first()
+    )
+    if session is None:
+        raise HTTPException(status_code=401, detail="Invalid account session")
+    if session.expires_at <= datetime.utcnow():
+        db.delete(session)
+        db.commit()
+        raise HTTPException(status_code=401, detail="Account session expired")
+    return session
+
+
+def require_user(session: AuthSessionDB = Depends(require_session)) -> UserDB:
+    return session.user
+
+
+class TraceAccess:
+    """Either one project key, or an account that owns one or more projects."""
+
+    def __init__(self, project: Optional[ProjectDB] = None, user: Optional[UserDB] = None):
+        self.project = project
+        self.user = user
+
+
+def require_trace_access(
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(_bearer),
+    db: Session = Depends(get_db),
+) -> TraceAccess:
+    """Allow a project key for one project, or a signed-in account for its projects."""
+    if credentials is None or not credentials.credentials:
+        raise HTTPException(status_code=401, detail="Missing project key or account session")
+    token = credentials.credentials
+    session = (
+        db.query(AuthSessionDB).filter(AuthSessionDB.token_hash == _hash_secret(token)).first()
+    )
+    if session is not None:
+        if session.expires_at <= datetime.utcnow():
+            db.delete(session)
+            db.commit()
+            raise HTTPException(status_code=401, detail="Account session expired")
+        return TraceAccess(user=session.user)
+    project = db.query(ProjectDB).filter(ProjectDB.key_hash == hash_key(token)).first()
+    if project is None:
+        raise HTTPException(status_code=401, detail="Invalid project key or account session")
+    return TraceAccess(project=project)
+
+
+def _scoped_traces(db: Session, access: TraceAccess):
+    query = db.query(TraceDB)
+    if access.project is not None:
+        return query.filter(TraceDB.project_id == access.project.id)
+    return query.join(ProjectDB, TraceDB.project_id == ProjectDB.id).filter(
+        ProjectDB.user_id == access.user.id  # type: ignore[union-attr]
+    )
 
 
 def require_project(
@@ -209,18 +317,166 @@ class ProjectResponse(BaseModel):
     name: str
 
 
-@app.post("/projects", response_model=ProjectCreated, status_code=201)
-async def create_project(body: ProjectCreate, db: Session = Depends(get_db)):
-    """Create a project and return its ingest key once."""
-    name = body.name.strip()
-    if not name:
-        raise HTTPException(status_code=400, detail="Project name is required")
+class UserResponse(BaseModel):
+    id: str
+    name: str
+    email: str
 
+
+class AuthResponse(BaseModel):
+    token: str
+    user: UserResponse
+
+
+class SignupRequest(BaseModel):
+    name: str
+    email: str
+    password: str
+
+
+class LoginRequest(BaseModel):
+    email: str
+    password: str
+
+
+class ClaimProjectRequest(BaseModel):
+    api_key: str
+
+
+class AccountProjectResponse(BaseModel):
+    id: str
+    name: str
+    created_at: datetime
+
+
+def _valid_email(email: str) -> bool:
+    return bool(re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email))
+
+
+def _user_response(user: UserDB) -> UserResponse:
+    return UserResponse(id=user.id, name=user.name, email=user.email)
+
+
+def _create_project(db: Session, name: str, user_id: Optional[str] = None) -> ProjectCreated:
+    clean_name = name.strip()
+    if not clean_name:
+        raise HTTPException(status_code=400, detail="Project name is required")
     api_key = f"swarmos_{secrets.token_urlsafe(32)}"
-    project = ProjectDB(id=str(uuid4()), name=name, key_hash=hash_key(api_key))
+    project = ProjectDB(
+        id=str(uuid4()), name=clean_name, key_hash=hash_key(api_key), user_id=user_id
+    )
     db.add(project)
     db.commit()
     return ProjectCreated(id=project.id, name=project.name, api_key=api_key)
+
+
+@app.post("/auth/signup", response_model=AuthResponse, status_code=201)
+async def signup(body: SignupRequest, db: Session = Depends(get_db)):
+    """Create an account and start a 30-day browser session."""
+    name = body.name.strip()
+    email = body.email.strip().lower()
+    if not name:
+        raise HTTPException(status_code=400, detail="Name is required")
+    if not _valid_email(email):
+        raise HTTPException(status_code=400, detail="Enter a valid email address")
+    if len(body.password) < 8:
+        raise HTTPException(status_code=400, detail="Password must be at least 8 characters")
+    if db.query(UserDB).filter(UserDB.email == email).first() is not None:
+        raise HTTPException(status_code=409, detail="An account with that email already exists")
+    user = UserDB(
+        id=str(uuid4()), name=name, email=email, password_hash=hash_password(body.password)
+    )
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    return AuthResponse(token=_create_session(db, user), user=_user_response(user))
+
+
+@app.post("/auth/login", response_model=AuthResponse)
+async def login(body: LoginRequest, db: Session = Depends(get_db)):
+    """Sign in and start a new browser session."""
+    email = body.email.strip().lower()
+    user = db.query(UserDB).filter(UserDB.email == email).first()
+    if user is None or not verify_password(body.password, user.password_hash):
+        raise HTTPException(status_code=401, detail="Email or password is incorrect")
+    return AuthResponse(token=_create_session(db, user), user=_user_response(user))
+
+
+@app.get("/auth/me", response_model=UserResponse)
+async def me(user: UserDB = Depends(require_user)):
+    return _user_response(user)
+
+
+@app.post("/auth/logout", status_code=204)
+async def logout(session: AuthSessionDB = Depends(require_session), db: Session = Depends(get_db)):
+    db.delete(session)
+    db.commit()
+    return None
+
+
+@app.get("/account/projects", response_model=List[AccountProjectResponse])
+async def account_projects(user: UserDB = Depends(require_user), db: Session = Depends(get_db)):
+    projects = (
+        db.query(ProjectDB)
+        .filter(ProjectDB.user_id == user.id)
+        .order_by(ProjectDB.created_at.asc())
+        .all()
+    )
+    return [
+        AccountProjectResponse(id=project.id, name=project.name, created_at=project.created_at)
+        for project in projects
+    ]
+
+
+@app.post("/account/projects", response_model=ProjectCreated, status_code=201)
+async def create_account_project(
+    body: ProjectCreate, user: UserDB = Depends(require_user), db: Session = Depends(get_db)
+):
+    """Create a project owned by this account. Its CLI key is shown once."""
+    return _create_project(db, body.name, user_id=user.id)
+
+
+@app.post("/account/projects/claim", response_model=AccountProjectResponse)
+async def claim_account_project(
+    body: ClaimProjectRequest, user: UserDB = Depends(require_user), db: Session = Depends(get_db)
+):
+    """Attach a project created with a saved CLI key to this account."""
+    project = (
+        db.query(ProjectDB).filter(ProjectDB.key_hash == hash_key(body.api_key.strip())).first()
+    )
+    if project is None:
+        raise HTTPException(status_code=404, detail="That project key was not recognized")
+    if project.user_id is not None and project.user_id != user.id:
+        raise HTTPException(status_code=409, detail="That project belongs to another account")
+    project.user_id = user.id
+    db.commit()
+    return AccountProjectResponse(id=project.id, name=project.name, created_at=project.created_at)
+
+
+@app.post("/account/projects/{project_id}/rotate-key", response_model=ProjectCreated)
+async def rotate_account_project_key(
+    project_id: str, user: UserDB = Depends(require_user), db: Session = Depends(get_db)
+):
+    """Replace a lost CLI key for an account-owned project."""
+    project = (
+        db.query(ProjectDB)
+        .filter(ProjectDB.id == project_id, ProjectDB.user_id == user.id)
+        .first()
+    )
+    if project is None:
+        raise HTTPException(status_code=404, detail="Project not found")
+    api_key = f"swarmos_{secrets.token_urlsafe(32)}"
+    project.key_hash = hash_key(api_key)
+    db.commit()
+    return ProjectCreated(id=project.id, name=project.name, api_key=api_key)
+
+
+@app.post("/projects", response_model=ProjectCreated, status_code=201)
+async def create_project(
+    body: ProjectCreate, user: UserDB = Depends(require_user), db: Session = Depends(get_db)
+):
+    """Create an account-owned project and return its ingest key once."""
+    return _create_project(db, body.name, user_id=user.id)
 
 
 @app.get("/projects/current", response_model=ProjectResponse)
@@ -333,11 +589,11 @@ async def list_traces(
     status: Optional[str] = Query(None),
     limit: int = Query(100, ge=1, le=1000),
     offset: int = Query(0, ge=0),
-    project: ProjectDB = Depends(require_project),
+    access: TraceAccess = Depends(require_trace_access),
     db: Session = Depends(get_db),
 ):
     """List traces with optional filtering."""
-    query = db.query(TraceDB).filter(TraceDB.project_id == project.id)
+    query = _scoped_traces(db, access)
 
     if workflow_id:
         query = query.filter(TraceDB.workflow_id == workflow_id)
@@ -366,15 +622,11 @@ async def list_traces(
 @app.get("/traces/{trace_id}", response_model=TraceWithDetails)
 async def get_trace(
     trace_id: str,
-    project: ProjectDB = Depends(require_project),
+    access: TraceAccess = Depends(require_trace_access),
     db: Session = Depends(get_db),
 ):
     """Get a specific trace with all details."""
-    trace = (
-        db.query(TraceDB)
-        .filter(TraceDB.id == trace_id, TraceDB.project_id == project.id)
-        .first()
-    )
+    trace = _scoped_traces(db, access).filter(TraceDB.id == trace_id).first()
 
     if not trace:
         raise HTTPException(status_code=404, detail=f"Trace {trace_id} not found")
@@ -429,15 +681,11 @@ async def get_trace(
 @app.delete("/traces/{trace_id}", status_code=204)
 async def delete_trace(
     trace_id: str,
-    project: ProjectDB = Depends(require_project),
+    access: TraceAccess = Depends(require_trace_access),
     db: Session = Depends(get_db),
 ):
     """Delete a trace."""
-    trace = (
-        db.query(TraceDB)
-        .filter(TraceDB.id == trace_id, TraceDB.project_id == project.id)
-        .first()
-    )
+    trace = _scoped_traces(db, access).filter(TraceDB.id == trace_id).first()
 
     if not trace:
         raise HTTPException(status_code=404, detail=f"Trace {trace_id} not found")
