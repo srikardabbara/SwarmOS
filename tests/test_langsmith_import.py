@@ -266,8 +266,8 @@ def test_latest_command_reads_the_newest_root(monkeypatch):
     def fake_query(client, base, headers, project_id=None, trace_id=None, filter_string=None, is_root=None, limit=100):
         if is_root:
             return [
-                {"id": "old", "trace_id": "old", "name": "deep_agent", "start_time": "2026-11-23T00:00:00Z"},
-                {"id": "new", "trace_id": "new-trace", "name": "deep_agent", "start_time": "2026-11-24T17:22:00Z"},
+                {"id": "old", "trace_id": "old", "name": "deep_agent", "start_time": "2026-11-23T00:00:00Z", "end_time": "2026-11-23T00:00:09Z"},
+                {"id": "new", "trace_id": "new-trace", "name": "deep_agent", "start_time": "2026-11-24T17:22:00Z", "end_time": "2026-11-24T17:22:09Z"},
             ]
         assert trace_id == "new-trace"
         return _runs()
@@ -285,7 +285,16 @@ def test_import_stores_the_run_and_forgets_the_langsmith_key(monkeypatch):
         return _runs()
 
     monkeypatch.setattr("swarmos.langsmith.import_trace.fetch_runs", fake_fetch)
-    created = client.post("/projects", json={"name": "Schedule manager"})
+    account = client.post(
+        "/auth/signup",
+        json={"name": "Owner", "email": "import@example.com", "password": "correct horse battery"},
+    )
+    assert account.status_code == 201, account.text
+    created = client.post(
+        "/account/projects",
+        json={"name": "Schedule manager"},
+        headers={"Authorization": f"Bearer {account.json()['token']}"},
+    )
     key = created.json()["api_key"]
     response = client.post(
         "/langsmith/import",

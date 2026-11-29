@@ -249,22 +249,46 @@ def _load_run_workflow(module_path: str):
     return run_workflow
 
 
+_WATCH_WINDOW = 10
+
+
+def _dashboard_url() -> str:
+    """Site URL for printed run links. Local by default; set SWARMOS_DASHBOARD_URL when hosted."""
+    return os.environ.get("SWARMOS_DASHBOARD_URL", "http://localhost:3000").strip().rstrip("/")
+
+
 @cli.command()
-def langsmith():
+@click.option("--last", "last", type=click.IntRange(1, 50), default=1, show_default=True,
+              help="Analyze this many of the newest finished runs.")
+@click.option("--watch", is_flag=True, help="Keep running and analyze each new run as it finishes.")
+@click.option("--every", type=click.IntRange(15, 3600), default=60, show_default=True,
+              help="Seconds between checks when watching.")
+def langsmith(last: int, watch: bool, every: int):
     """
-    Analyze the newest trace in the connected LangSmith project.
+    Analyze runs from the connected LangSmith project.
 
     Set these once, then run this whenever you want a new analysis:
 
         export LANGSMITH_API_KEY=...
         export LANGSMITH_PROJECT="your agent name"
         export SWARMOS_API_URL=http://localhost:8000
+        export SWARMOS_DASHBOARD_URL=http://localhost:3000
         export SWARMOS_API_KEY=swarmos_...
-        swarmos langsmith
-    """
-    import httpx
+        swarmos langsmith               # the newest run
+        swarmos langsmith --last 10     # the 10 newest runs
+        swarmos langsmith --watch       # each new run as it finishes
 
-    from swarmos.langsmith.import_trace import LangSmithImportError, import_latest_langsmith
+    Against a hosted SwarmOS site, set SWARMOS_API_URL and SWARMOS_DASHBOARD_URL
+    to that site's API and dashboard addresses instead of localhost.
+    """
+    import time
+
+    from swarmos.langsmith.import_trace import (
+        LangSmithImportError,
+        LangSmithKeyError,
+        finished_trace_ids,
+        import_recent_langsmith,
+    )
 
     langsmith_key = os.environ.get("LANGSMITH_API_KEY", "").strip()
     project = os.environ.get("LANGSMITH_PROJECT", "").strip()
@@ -283,11 +307,57 @@ def langsmith():
         click.echo("Set " + ", ".join(missing) + " once, then run swarmos langsmith again.", err=True)
         sys.exit(1)
 
+    seen: set[str] = set()
     try:
-        trace = import_latest_langsmith(langsmith_key, project)
+        if watch:
+            seen.update(finished_trace_ids(langsmith_key, project, _WATCH_WINDOW))
+        traces = import_recent_langsmith(langsmith_key, project, last=last)
     except LangSmithImportError as exc:
         click.echo(str(exc), err=True)
         sys.exit(1)
+    if not traces and not watch:
+        click.echo("No run in that LangSmith project has finished yet. Run this again when one finishes.", err=True)
+        sys.exit(1)
+
+    posted = []
+    for trace in reversed(traces):
+        if not _post_trace(trace, api_url, api_key):
+            sys.exit(1)
+        seen.add(trace.metadata["langsmith"]["trace_id"])
+        posted.append(trace)
+
+    if len(posted) == 1 and not watch:
+        _print_summary(posted[0])
+        return
+    for trace in posted:
+        _print_line(trace)
+    if len(posted) > 1:
+        _print_total(posted)
+    if not watch:
+        return
+
+    click.echo(f"Watching {project}. Checking for new runs every {every} seconds. Press Ctrl+C to stop.")
+    try:
+        while True:
+            time.sleep(every)
+            try:
+                fresh = import_recent_langsmith(langsmith_key, project, last=_WATCH_WINDOW, seen=frozenset(seen))
+            except LangSmithKeyError as exc:
+                click.echo(str(exc), err=True)
+                sys.exit(1)
+            except LangSmithImportError as exc:
+                click.echo(f"Skipped this check: {exc}", err=True)
+                continue
+            for trace in reversed(fresh):
+                if _post_trace(trace, api_url, api_key):
+                    seen.add(trace.metadata["langsmith"]["trace_id"])
+                    _print_line(trace)
+    except KeyboardInterrupt:
+        click.echo("\nStopped watching.")
+
+
+def _post_trace(trace, api_url: str, api_key: str) -> bool:
+    import httpx
 
     try:
         response = httpx.post(
@@ -299,16 +369,39 @@ def langsmith():
         response.raise_for_status()
     except Exception as exc:
         click.echo(f"The analysis ran, and posting it to SwarmOS failed: {exc}", err=True)
-        sys.exit(1)
+        return False
+    return True
 
+
+def _print_line(trace) -> None:
+    review = trace.metadata.get("communication_review") or {}
+    errors, waste = review.get("error_count", 0), review.get("waste_count", 0)
+    counts = f"{errors} errors, {waste} waste" if errors or waste else "clean"
+    when = trace.started_at.strftime("%b %d %H:%M")
+    click.echo(f"{when}  {trace.workflow_id}  {counts}  {_dashboard_url()}/traces/{trace.id}")
+
+
+def _print_total(traces) -> None:
+    reviews = [trace.metadata.get("communication_review") or {} for trace in traces]
+    with_errors = sum(1 for review in reviews if review.get("error_count"))
+    to_tighten = sum(1 for review in reviews if review.get("waste_count"))
+    click.echo(f"Analyzed {len(traces)} runs. {with_errors} with errors, {to_tighten} to tighten.")
+
+
+def _print_summary(trace) -> None:
     review = trace.metadata.get("communication_review") or {}
     click.echo(f"Analyzed the newest trace: {trace.workflow_id}")
     click.echo(f"{review.get('error_count', 0)} errors, {review.get('waste_count', 0)} waste")
-    for finding in review.get("findings") or []:
+    findings = review.get("findings") or []
+    confirmed = [finding for finding in findings if finding.get("verified", True)]
+    for finding in confirmed:
         click.echo(f"- {finding.get('message')}")
-    if not review.get("findings"):
+    if not confirmed:
         click.echo("No broken or wasteful handoffs on this trace.")
-    click.echo(f"Open http://localhost:3000/traces/{trace.id}")
+    unconfirmed = len(findings) - len(confirmed)
+    if unconfirmed:
+        click.echo(f"{unconfirmed} model {'finding' if unconfirmed == 1 else 'findings'} could not be confirmed on the trace.")
+    click.echo(f"Open {_dashboard_url()}/traces/{trace.id}")
 
 
 @cli.command()

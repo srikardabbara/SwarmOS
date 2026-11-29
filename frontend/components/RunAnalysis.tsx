@@ -19,6 +19,34 @@ function IssueCard({ issue }: { issue: RunIssue }) {
         )}
       </p>
       <p className="mt-2 text-sm leading-relaxed text-slate-100">{issue.message}</p>
+      <Quotes issue={issue} />
+    </article>
+  );
+}
+
+function Quotes({ issue }: { issue: RunIssue }) {
+  if (issue.evidence.length === 0) return null;
+  return (
+    <div className="mt-3 space-y-2">
+      {issue.evidence.map((entry, index) => (
+        <blockquote key={index} className="border-l-2 border-slate-600 pl-3 text-sm leading-relaxed text-slate-300">
+          {entry.agent && <span className="mr-2 text-xs font-medium text-slate-500">{entry.agent}</span>}
+          “{entry.quote}”
+        </blockquote>
+      ))}
+    </div>
+  );
+}
+
+function UnconfirmedCard({ issue }: { issue: RunIssue }) {
+  return (
+    <article className="rounded-lg border border-dashed border-slate-600 bg-slate-900/30 p-4">
+      <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+        Unconfirmed
+        <span className="ml-2 font-normal normal-case tracking-normal text-slate-500">{issue.category}</span>
+      </p>
+      <p className="mt-2 text-sm leading-relaxed text-slate-300">{issue.message}</p>
+      <p className="mt-2 text-xs text-slate-500">SwarmOS could not find this in the trace.</p>
     </article>
   );
 }
@@ -67,6 +95,19 @@ export function RunAnalysis({ trace }: { trace: Trace }) {
               ))}
             </div>
           </>
+        )}
+        {view.unconfirmed.length > 0 && (
+          <div className="mt-6">
+            <p className="text-sm font-medium text-slate-300">Unconfirmed</p>
+            <p className="mt-1 text-xs text-slate-500">
+              The model reported these, and the cited words or agents are not on the trace. They are not counted and have no action.
+            </p>
+            <div className="mt-3 space-y-3">
+              {view.unconfirmed.map((issue, index) => (
+                <UnconfirmedCard key={issue.id || index} issue={issue} />
+              ))}
+            </div>
+          </div>
         )}
       </section>
 

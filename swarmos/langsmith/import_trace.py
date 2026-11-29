@@ -47,46 +47,118 @@ class LangSmithImportError(Exception):
         self.status_code = status_code
 
 
+class LangSmithKeyError(LangSmithImportError):
+    """LangSmith rejected the API key. Retrying will not help."""
+
+
+MAX_RECENT = 50
+
+
 def import_latest_langsmith(api_key: str, project: str) -> Trace:
-    """Review the newest root run in a LangSmith project.
+    """Review the newest finished root run in a LangSmith project.
 
     ``project`` is the name on the LangSmith Tracing page,
     or the address of that Tracing page. The same value is reused on every run.
     """
-    key = (api_key or "").strip()
-    if not key:
-        raise LangSmithImportError("Set LANGSMITH_API_KEY to the key from LangSmith Settings, API Keys.")
-    target = tracing_project(project)
-    headers = {"x-api-key": key}
-    base = str(target["api_base"])
+    traces = import_recent_langsmith(api_key, project, last=1)
+    if not traces:
+        raise LangSmithImportError(
+            "No run in that LangSmith project has finished yet. Run this again when one finishes."
+        )
+    traces[0].metadata["langsmith"]["latest"] = True
+    return traces[0]
+
+
+def import_recent_langsmith(
+    api_key: str,
+    project: str,
+    last: int = 1,
+    seen: frozenset[str] | set[str] = frozenset(),
+) -> list[Trace]:
+    """Review the ``last`` newest finished root runs, newest first.
+
+    Runs still in progress are not counted. Runs whose LangSmith trace id is in
+    ``seen`` are counted and then left out, so watching never reaches back to
+    older runs. Each returned run records that id in
+    ``metadata["langsmith"]["trace_id"]``.
+    """
+    base, headers, target = _connection(api_key, project)
+    loaded: list[tuple[str, list[dict]]] = []
     try:
         with httpx.Client(timeout=30.0) as client:
             project_id = target["project_id"] or _project_id_by_name(
                 client, base, headers, str(target["project_name"])
             )
-            roots = _query_runs(client, base, headers, project_id=project_id, is_root=True, limit=5)
-            if not roots:
-                raise LangSmithImportError(
-                    "That LangSmith project has no traces yet. Send the agent a message, then run this again."
-                )
-            root = max(roots, key=lambda item: str(item.get("start_time") or ""))
-            trace_id = str(root.get("trace_id") or root.get("id"))
-            runs = _query_runs(client, base, headers, project_id=project_id, trace_id=trace_id)
+            for root in _finished_roots(client, base, headers, project_id, last):
+                trace_id = _trace_id(root)
+                if trace_id in seen:
+                    continue
+                runs = _query_runs(client, base, headers, project_id=project_id, trace_id=trace_id)
+                loaded.append((trace_id, runs or [root]))
     except httpx.HTTPError as exc:
+        raise _unreachable() from exc
+
+    traces: list[Trace] = []
+    for trace_id, runs in loaded:
+        trace = runs_to_trace(
+            runs,
+            source_url=f"https://smith.langchain.com/projects/p/{project_id}",
+            project_id=project_id,
+        )
+        trace.metadata["communication_review"] = review_trace(trace)
+        trace.metadata["langsmith"]["trace_id"] = trace_id
+        traces.append(trace)
+    return traces
+
+
+def finished_trace_ids(api_key: str, project: str, last: int) -> list[str]:
+    """LangSmith trace ids of the ``last`` newest finished root runs, without reviewing them."""
+    base, headers, target = _connection(api_key, project)
+    try:
+        with httpx.Client(timeout=30.0) as client:
+            project_id = target["project_id"] or _project_id_by_name(
+                client, base, headers, str(target["project_name"])
+            )
+            return [_trace_id(root) for root in _finished_roots(client, base, headers, project_id, last)]
+    except httpx.HTTPError as exc:
+        raise _unreachable() from exc
+
+
+def _connection(api_key: str, project: str) -> tuple[str, dict[str, str], dict[str, str | None]]:
+    key = (api_key or "").strip()
+    if not key:
+        raise LangSmithImportError("Set LANGSMITH_API_KEY to the key from LangSmith Settings, API Keys.")
+    target = tracing_project(project)
+    return str(target["api_base"]), {"x-api-key": key}, target
+
+
+def _finished_roots(
+    client: httpx.Client,
+    base: str,
+    headers: dict[str, str],
+    project_id: str,
+    last: int,
+) -> list[dict]:
+    last = max(1, min(int(last), MAX_RECENT))
+    roots = _query_runs(client, base, headers, project_id=project_id, is_root=True, limit=min(100, max(last, 5)))
+    if not roots:
         raise LangSmithImportError(
-            "SwarmOS could not reach LangSmith. Check the connection and run the command again.",
-            status_code=502,
-        ) from exc
-    if not runs:
-        runs = [root]
-    trace = runs_to_trace(
-        runs,
-        source_url=f"https://smith.langchain.com/projects/p/{project_id}",
-        project_id=project_id,
+            "That LangSmith project has no traces yet. Send the agent a message, then run this again."
+        )
+    finished = [root for root in roots if root.get("end_time")]
+    finished.sort(key=lambda item: str(item.get("start_time") or ""), reverse=True)
+    return finished[:last]
+
+
+def _trace_id(root: dict) -> str:
+    return str(root.get("trace_id") or root.get("id"))
+
+
+def _unreachable() -> LangSmithImportError:
+    return LangSmithImportError(
+        "SwarmOS could not reach LangSmith. Check the connection and run the command again.",
+        status_code=502,
     )
-    trace.metadata["communication_review"] = review_trace(trace)
-    trace.metadata["langsmith"]["latest"] = True
-    return trace
 
 
 def tracing_project(value: str) -> dict[str, str | None]:
@@ -581,7 +653,7 @@ def _post_json(client: httpx.Client, url: str, headers: dict[str, str], body: di
 
 def _decode(response: httpx.Response) -> Any:
     if response.status_code in {401, 403}:
-        raise LangSmithImportError("LangSmith did not accept that API key.")
+        raise LangSmithKeyError("LangSmith did not accept that API key.")
     if response.status_code == 404:
         raise LangSmithImportError("LangSmith could not find that trace. Copy the address from View trace.")
     if response.status_code >= 400:

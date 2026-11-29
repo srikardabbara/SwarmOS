@@ -2,10 +2,9 @@
 
 import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { api, getProjectKey, ProjectKeyError, Trace } from '@/lib/api';
+import { api, hasAccountSession, ProjectKeyError, Trace } from '@/lib/api';
 import { displayAgentName } from '@/lib/agents';
 import { RunAnalysis } from '@/components/RunAnalysis';
-import { ProjectUnlock } from '@/components/ProjectUnlock';
 import { SiteHeader } from '@/components/SiteHeader';
 import { ArrowLeft, CheckCircle2, XCircle } from 'lucide-react';
 
@@ -24,7 +23,7 @@ export default function TracePage() {
   }, [traceId]);
 
   async function loadTrace() {
-    if (!getProjectKey()) {
+    if (!hasAccountSession()) {
       setLocked(true);
       setLoading(false);
       return;
@@ -51,8 +50,15 @@ export default function TracePage() {
     return (
       <div className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900">
         <SiteHeader />
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
-          <ProjectUnlock onUnlocked={() => { loadTrace(); }} />
+        <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
+          <section className="mx-auto mb-10 max-w-3xl rounded-3xl border border-purple-400/30 bg-purple-500/10 p-6 text-center">
+            <h1 className="text-2xl font-semibold text-slate-50">Log in to open this run</h1>
+            <p className="mt-2 text-sm text-slate-300">Runs are private to the account that owns their project. If this run used an older project key, log in and link that project from Runs.</p>
+            <div className="mt-5 flex justify-center gap-3">
+              <button onClick={() => router.push('/login')} className="rounded-lg bg-purple-500 px-5 py-2.5 font-medium text-white hover:bg-purple-400">Log in</button>
+              <button onClick={() => router.push('/signup')} className="rounded-lg border border-slate-600 bg-slate-900 px-5 py-2.5 text-slate-100 hover:bg-slate-800">Create account</button>
+            </div>
+          </section>
         </div>
       </div>
     );
@@ -82,10 +88,10 @@ export default function TracePage() {
             <h2 className="mb-2 text-xl font-semibold text-slate-200">Error loading trace</h2>
             <p className="mb-4 text-slate-400">{error}</p>
             <button
-              onClick={() => router.push('/')}
+              onClick={() => router.push('/runs')}
               className="rounded-lg border border-blue-500/20 bg-blue-500/10 px-4 py-2 text-blue-400 hover:bg-blue-500/20"
             >
-              Back to Dashboard
+              Back to Runs
             </button>
           </div>
         </div>
@@ -101,7 +107,7 @@ export default function TracePage() {
       <div className="border-b border-slate-700/50 bg-slate-900/50">
         <div className="mx-auto max-w-5xl px-4 py-4 sm:px-6">
           <button
-            onClick={() => router.push('/')}
+            onClick={() => router.push('/runs')}
             className="mb-4 flex items-center text-slate-400 hover:text-slate-200"
           >
             <ArrowLeft className="mr-2 h-4 w-4" />

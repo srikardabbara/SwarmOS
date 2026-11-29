@@ -1,0 +1,168 @@
+{
+  "id": "848ed510-e9b5-4352-9ada-b2ac7cf08a7a",
+  "test_id": null,
+  "workflow_id": "simple-research-workflow",
+  "started_at": "2026-11-22 23:51:59.182670",
+  "completed_at": "2026-11-22 23:51:59.187084",
+  "status": "completed",
+  "input_data": {
+    "messages": [
+      {
+        "content": "quantum computing advances in 2026",
+        "additional_kwargs": {},
+        "response_metadata": {},
+        "type": "human",
+        "name": null,
+        "id": "ff09c087-cd0a-4be9-8b93-3c55f58816f5"
+      }
+    ],
+    "research_topic": "",
+    "research_findings": "",
+    "final_report": ""
+  },
+  "output_data": {
+    "messages": [
+      {
+        "content": "quantum computing advances in 2026",
+        "additional_kwargs": {},
+        "response_metadata": {},
+        "type": "human",
+        "name": null,
+        "id": "ff09c087-cd0a-4be9-8b93-3c55f58816f5"
+      },
+      {
+        "content": "Planning: Research plan for: quantum computing advances in 2026",
+        "additional_kwargs": {},
+        "response_metadata": {},
+        "type": "ai",
+        "name": null,
+        "id": "2022dc7e-3062-4d14-afc1-3a16c0197ec0",
+        "tool_calls": [],
+        "invalid_tool_calls": [],
+        "usage_metadata": null
+      },
+      {
+        "content": "Researching: quantum computing advances in 2026",
+        "additional_kwargs": {},
+        "response_metadata": {},
+        "type": "ai",
+        "name": null,
+        "id": "9c9a416e-5f59-402d-8b63-420478084b35",
+        "tool_calls": [],
+        "invalid_tool_calls": [],
+        "usage_metadata": null
+      },
+      {
+        "content": "Writing final report",
+        "additional_kwargs": {},
+        "response_metadata": {},
+        "type": "ai",
+        "name": null,
+        "id": "f082bea1-58ea-4cf3-8a0f-665f96f7eff3",
+        "tool_calls": [],
+        "invalid_tool_calls": [],
+        "usage_metadata": null
+      }
+    ],
+    "research_topic": "quantum computing advances in 2026",
+    "research_findings": "Research findings about quantum computing advances in 2026: [simulated data]",
+    "final_report": "Report: Research findings about quantum computing advances in 2026: [simulated data]"
+  },
+  "events": [
+    {
+      "id": "cad1ac84-626f-410d-a3e3-e5e073d201de",
+      "trace_id": "848ed510-e9b5-4352-9ada-b2ac7cf08a7a",
+      "timestamp": "2026-11-22 23:51:59.186197",
+      "event_type": "node_entry",
+      "agent": "planner",
+      "data": {
+        "node_name": "planner",
+        "state_keys": [
+          "messages",
+          "research_topic",
+          "research_findings",
+          "final_report"
+        ],
+        "depth": 1
+      },
+      "parent_event_id": null
+    },
+    {
+      "id": "f9b4315e-4fb0-4e6e-acab-1526765d54f2",
+      "trace_id": "848ed510-e9b5-4352-9ada-b2ac7cf08a7a",
+      "timestamp": "2026-11-22 23:51:59.186304",
+      "event_type": "node_exit",
+      "agent": "planner",
+      "data": {
+        "node_name": "planner",
+        "output_type": "dict",
+        "has_handoff": false
+      },
+      "parent_event_id": null
+    },
+    {
+      "id": "e3fea2be-a393-4e93-9e09-732b8f8e8a35",
+      "trace_id": "848ed510-e9b5-4352-9ada-b2ac7cf08a7a",
+      "timestamp": "2026-11-22 23:51:59.186619",
+      "event_type": "node_entry",
+      "agent": "researcher",
+      "data": {
+        "node_name": "researcher",
+        "state_keys": [
+          "messages",
+          "research_topic",
+          "research_findings",
+          "final_report"
+        ],
+        "depth": 1
+      },
+      "parent_event_id": null
+    },
+    {
+      "id": "da9e7dbb-e575-41a0-b62c-4391620ad432",
+      "trace_id": "848ed510-e9b5-4352-9ada-b2ac7cf08a7a",
+      "timestamp": "2026-11-22 23:51:59.186682",
+      "event_type": "node_exit",
+      "agent": "researcher",
+      "data": {
+        "node_name": "researcher",
+        "output_type": "dict",
+        "has_handoff": false
+      },
+      "parent_event_id": null
+    },
+    {
+      "id": "cfdcc5c9-14ea-4eac-8b9d-8fc3c632ae6c",
+      "trace_id": "848ed510-e9b5-4352-9ada-b2ac7cf08a7a",
+      "timestamp": "2026-11-22 23:51:59.186896",
+      "event_type": "node_entry",
+      "agent": "writer",
+      "data": {
+        "node_name": "writer",
+        "state_keys": [
+          "messages",
+          "research_topic",
+          "research_findings",
+          "final_report"
+        ],
+        "depth": 1
+      },
+      "parent_event_id": null
+    },
+    {
+      "id": "c23bb6a8-989e-4d8f-83c8-cc69bafadc9f",
+      "trace_id": "848ed510-e9b5-4352-9ada-b2ac7cf08a7a",
+      "timestamp": "2026-11-22 23:51:59.186946",
+      "event_type": "node_exit",
+      "agent": "writer",
+      "data": {
+        "node_name": "writer",
+        "output_type": "dict",
+        "has_handoff": false
+      },
+      "parent_event_id": null
+    }
+  ],
+  "validation_results": [],
+  "metadata": {}
+}

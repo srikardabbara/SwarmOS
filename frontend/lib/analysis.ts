@@ -10,6 +10,13 @@ export type RunIssue = {
   action: string;
   result: string;
   fix?: Record<string, unknown> | null;
+  evidence: RunEvidence[];
+  confirmed: boolean;
+};
+
+export type RunEvidence = {
+  agent: string;
+  quote: string;
 };
 
 export type RunHandoff = {
@@ -27,6 +34,7 @@ export type RunView = {
   tools: string[];
   handoffs: RunHandoff[];
   issues: RunIssue[];
+  unconfirmed: RunIssue[];
   steps: string[];
 };
 
@@ -50,6 +58,9 @@ type RawFinding = {
   recommendation?: string;
   agents?: string[];
   fix?: Record<string, unknown> | null;
+  evidence?: { agent?: string | null; quote?: string }[];
+  verified?: boolean;
+  source?: string;
 };
 
 function rawFindings(trace: Trace): RawFinding[] {
@@ -75,8 +86,16 @@ export function runIssues(trace: Trace): RunIssue[] {
         action: finding.recommendation || 'Change what this handoff sends.',
         result: RESULT[category] || 'The next run no longer reports this on the handoff.',
         fix: finding.fix,
+        evidence: (Array.isArray(finding.evidence) ? finding.evidence : [])
+          .filter((entry) => typeof entry?.quote === 'string' && entry.quote.trim())
+          .map((entry) => ({ agent: entry.agent || '', quote: entry.quote as string })),
+        confirmed: finding.verified ?? finding.source !== 'llm',
       };
     });
+}
+
+export function confirmedIssues(trace: Trace): RunIssue[] {
+  return runIssues(trace).filter((issue) => issue.confirmed);
 }
 
 export function analyzeRun(trace: Trace): RunView {
@@ -114,18 +133,28 @@ export function analyzeRun(trace: Trace): RunView {
     handoffs.push({ id: event.id, from, to, passed, reply });
   });
 
-  const subagents = Array.from(new Set(listed));
+  const subagents: string[] = Array.from(new Set<string>(listed));
   const participants = Array.from(new Set([
     ...seenAgents,
     ...handoffs.flatMap((handoff) => [handoff.from, handoff.to]),
   ])).filter((name) => !isInsideStep(name) && !subagents.includes(name));
   const agents = participants.length > 0 ? participants : [agentName];
 
-  return { agentName, agents, subagents, tools, handoffs, issues: runIssues(trace), steps };
+  const all = runIssues(trace);
+  return {
+    agentName,
+    agents,
+    subagents,
+    tools,
+    handoffs,
+    issues: all.filter((issue) => issue.confirmed),
+    unconfirmed: all.filter((issue) => !issue.confirmed),
+    steps,
+  };
 }
 
 export function runListLine(trace: Trace): string {
-  const issues = runIssues(trace);
+  const issues = confirmedIssues(trace);
   const errors = issues.filter((issue) => issue.severity === 'error').length;
   const waste = issues.filter((issue) => issue.severity === 'waste').length;
   if (errors || waste) {

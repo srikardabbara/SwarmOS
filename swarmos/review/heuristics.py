@@ -11,7 +11,7 @@ from swarmos.review.fixes import (
     steps_for_loop,
     steps_for_redundant,
 )
-from swarmos.review.models import CommunicationFinding
+from swarmos.review.models import CommunicationFinding, Evidence
 
 
 def _domain_keys(keys: list) -> list[str]:
@@ -284,6 +284,13 @@ def _unused_context(trace: Trace) -> list[CommunicationFinding]:
             continue
         names = ", ".join(key for key, _size in unused)
         tokens = max(1, sum(size for _key, size in unused) // 4)
+        evidence = [
+            Evidence(event_id=event.id, agent=source, quote=_excerpt(str(fields[key])))
+            for key, _size in unused
+        ]
+        reply = _excerpt(receiver_text)
+        if reply:
+            evidence.append(Evidence(event_id=receiver.id, agent=target, quote=reply))
         findings.append(
             CommunicationFinding(
                 severity="waste",
@@ -303,6 +310,7 @@ def _unused_context(trace: Trace) -> list[CommunicationFinding]:
                     f"If it should change the result, have {target} cite it. Re-run and confirm this waste finding is gone.",
                 ],
                 event_ids=[event.id, receiver.id],
+                evidence=evidence,
                 source="heuristic",
             )
         )
@@ -349,11 +357,28 @@ def _misread(trace: Trace) -> list[CommunicationFinding]:
                         "Make the later agent carry the earlier figure forward, or show the calculation that replaced it. Re-run the scenario.",
                     ],
                     event_ids=[earlier.id, later.id],
+                    evidence=[
+                        Evidence(event_id=earlier.id, agent=source, quote=_sentence(earlier_text, previous[3])),
+                        Evidence(event_id=later.id, agent=target, quote=_sentence(later_text, shown)),
+                    ],
                     source="heuristic",
                 )
             )
             break
     return findings
+
+
+def _excerpt(text: str, limit: int = 160) -> str:
+    cleaned = " ".join(text.split())
+    return cleaned if len(cleaned) <= limit else cleaned[:limit].rstrip() + "…"
+
+
+def _sentence(text: str, needle: str) -> str:
+    """The sentence in ``text`` that contains ``needle``, case-insensitively."""
+    for sentence in re.split(r"(?<=[.!?])\s+", " ".join(text.split())):
+        if needle.lower() in sentence.lower():
+            return _excerpt(sentence)
+    return needle
 
 
 def _content_words(text: str) -> list[str]:
