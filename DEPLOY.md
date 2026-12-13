@@ -19,6 +19,16 @@ python scripts/verify_live.py https://<api>.onrender.com https://<site>.vercel.a
 | API | [Render](https://render.com) service `swarmos-api` | `https://swarmos-api-j78h.onrender.com` |
 | Database | [Neon](https://neon.tech) via Vercel Marketplace `swarmos-db` | private Postgres URL |
 
+### Preview / development (never touches live data)
+
+| Piece | Host | URL |
+|---|---|---|
+| Website | Vercel **Preview** deploys (each PR) | `https://swarmos-….vercel.app` |
+| API | Render `swarmos-api-dev` | `https://swarmos-api-dev.onrender.com` |
+| Database | Neon `swarmos-db-dev` | private Postgres URL |
+
+Vercel **Preview** and **Development** set `NEXT_PUBLIC_API_URL` to the dev API. Production keeps the live API. The dev API sets `SWARMOS_ALLOW_VERCEL_PREVIEWS=true` so unique PR origins can call it.
+
 A `*.vercel.app` address is a normal public HTTPS site. Anyone with the link can open it.
 
 **Free-tier tradeoffs:** the Render API sleeps after about 15 minutes idle (first request can take 30–60 seconds). Neon can also pause. That is fine before you have traffic.
@@ -90,6 +100,25 @@ swarmos langsmith
 4. Open the printed link (or **Runs** on the live site) and confirm the analysis appears.
 
 Cold start tip: if the API has been idle, wait for the first `/health` request to finish before running `swarmos langsmith`.
+
+## Preview workflow (PRs)
+
+Use this so feature work never writes to production users or runs.
+
+1. Create a branch and open a PR against `main`.
+2. Vercel builds a Preview URL automatically. That build uses `NEXT_PUBLIC_API_URL=https://swarmos-api-dev.onrender.com`.
+3. Sign up / create projects / post traces on the Preview site — data lands in **Neon `swarmos-db-dev`**, not production.
+4. Merge to `main` only when the Preview looks good. Production (`www.spareround.com` + `swarmos-api`) stays untouched until then.
+
+CLI against the preview API:
+
+```bash
+export SWARMOS_API_URL=https://swarmos-api-dev.onrender.com
+export SWARMOS_DASHBOARD_URL=https://<your-preview>.vercel.app
+export SWARMOS_API_KEY=swarmos_...
+```
+
+Cold-start tip: free Render services sleep. Hit `https://swarmos-api-dev.onrender.com/health` once before testing a Preview.
 
 ## Local development (unchanged)
 

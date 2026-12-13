@@ -41,10 +41,24 @@ def _dashboard_origins() -> List[str]:
     return [origin.strip() for origin in configured.split(",") if origin.strip()]
 
 
+def _allow_vercel_previews() -> bool:
+    """Dev/preview APIs can opt in so unique PR URLs work without listing each one."""
+    return os.environ.get("SWARMOS_ALLOW_VERCEL_PREVIEWS", "").strip().lower() in {
+        "1",
+        "true",
+        "yes",
+        "on",
+    }
+
+
 # The dashboard origin is the only browser allowed to call this API.
+# Preview APIs may also allow https://*.vercel.app when SWARMOS_ALLOW_VERCEL_PREVIEWS is set.
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_dashboard_origins(),
+    allow_origin_regex=(
+        r"^https://([\w-]+\.)*vercel\.app$" if _allow_vercel_previews() else None
+    ),
     allow_credentials=False,
     allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type"],
