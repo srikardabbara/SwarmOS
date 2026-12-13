@@ -235,9 +235,15 @@ export default function RunsPage() {
                     <p className="mt-1 text-sm text-slate-400">Runs from every project below appear in this account.</p>
                   </div>
                   <form onSubmit={createProject} className="flex flex-wrap gap-2">
-                    <input value={newProjectName} onChange={(event) => setNewProjectName(event.target.value)} placeholder="New LangSmith project" className="rounded-lg border border-slate-700 bg-slate-950/70 px-3 py-2 text-sm text-slate-100" />
+                    <input
+                      value={newProjectName}
+                      onChange={(event) => setNewProjectName(event.target.value)}
+                      placeholder="Project name"
+                      aria-label="SwarmOS project name"
+                      className="rounded-lg border border-slate-700 bg-slate-950/70 px-3 py-2 text-sm text-slate-100"
+                    />
                     <button disabled={accountBusy || !newProjectName.trim()} className="flex items-center gap-1 rounded-lg border border-purple-400/30 bg-purple-500/15 px-3 py-2 text-sm text-purple-100 disabled:opacity-50">
-                      <Plus className="h-4 w-4" /> Project
+                      <Plus className="h-4 w-4" /> Create project
                     </button>
                   </form>
                 </div>
@@ -253,7 +259,9 @@ export default function RunsPage() {
                     ))}
                   </div>
                 ) : (
-                  <p className="mt-4 text-sm text-slate-400">No projects yet. Name your first project to get its CLI key.</p>
+                  <p className="mt-4 text-sm text-slate-400">
+                    No projects yet. Create a SwarmOS project to get a CLI key. Connect LangSmith after.
+                  </p>
                 )}
                 <form onSubmit={claimProject} className="mt-5 flex flex-wrap items-center gap-2 border-t border-slate-800 pt-4">
                   <label htmlFor="claim-project-key" className="text-sm text-slate-400">Have an existing project key?</label>
@@ -262,11 +270,21 @@ export default function RunsPage() {
                 </form>
                 {accountError && <p className="mt-3 text-sm text-red-300">{accountError}</p>}
                 {createdKey && (
-                  <div className="mt-5 rounded-xl border border-emerald-400/30 bg-emerald-400/5 p-4">
-                    <p className="font-medium text-emerald-200">Copy this project key now</p>
-                    <p className="mt-1 text-sm text-slate-400">SwarmOS stores only a hash, so this key cannot be shown again. “New key” replaces it.</p>
-                    <pre className="mt-3 overflow-x-auto rounded-lg bg-slate-950 p-3 text-sm text-slate-100">{createdKey}</pre>
-                    <ConnectWalkthrough projectKey={createdKey} />
+                  <div className="mt-5 space-y-4">
+                    <div className="rounded-xl border border-emerald-400/30 bg-emerald-400/5 p-4">
+                      <p className="font-medium text-emerald-200">Your SwarmOS project key</p>
+                      <p className="mt-1 text-sm text-slate-400">
+                        Copy this now. SwarmOS stores only a hash, so it cannot be shown again. “New key” replaces it.
+                      </p>
+                      <pre className="mt-3 overflow-x-auto rounded-lg bg-slate-950 p-3 text-sm text-slate-100">{createdKey}</pre>
+                    </div>
+                    <div className="rounded-xl border border-slate-700/50 bg-slate-950/40 p-4">
+                      <p className="font-medium text-slate-100">Next: connect LangSmith</p>
+                      <p className="mt-1 text-sm text-slate-400">
+                        Your SwarmOS project is ready. Paste your LangSmith details in the terminal when you want to analyze a run.
+                      </p>
+                      <ConnectWalkthrough projectKey={createdKey} />
+                    </div>
                   </div>
                 )}
               </section>
@@ -281,10 +299,10 @@ export default function RunsPage() {
 
             {!loading && !error && traces.length === 0 && (
               <div className="mx-auto max-w-2xl rounded-lg border border-slate-700/40 bg-slate-800/40 p-6">
-                <h2 className="text-xl font-semibold text-slate-100">{account && projects.length === 0 ? 'Create your first project' : 'Finish connecting this project'}</h2>
+                <h2 className="text-xl font-semibold text-slate-100">{account && projects.length === 0 ? 'Create your first SwarmOS project' : 'Finish connecting LangSmith'}</h2>
                 <p className="mt-2 text-sm leading-relaxed text-slate-400">
                   {account && projects.length === 0
-                    ? 'Use the project form above. SwarmOS will give you a CLI key, then one command reads your newest LangSmith run.'
+                    ? 'Name a project above to get a CLI key. You do not need a LangSmith project yet — connect LangSmith after you have the key.'
                     : 'Analyses show up here after you run swarmos langsmith. The list refreshes itself while this page is open.'}
                 </p>
                 {account && projects.length > 0 && !createdKey && (

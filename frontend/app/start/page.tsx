@@ -6,7 +6,7 @@ import { connectionExports } from '@/lib/site';
 
 export const metadata: Metadata = {
   title: 'Instructions',
-  description: 'Connect a LangSmith project once, then run swarmos langsmith whenever you want an analysis.',
+  description: 'Create a SwarmOS project, then connect LangSmith and run swarmos langsmith whenever you want an analysis.',
 };
 
 function Callout({
@@ -40,13 +40,13 @@ export default function StartPage() {
       <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
         <p className="text-sm font-medium text-purple-300">Instructions</p>
         <h1 className="mt-2 text-3xl font-semibold text-slate-100">
-          Connect a project to SwarmOS
+          Create a SwarmOS project, then connect LangSmith
         </h1>
         <p className="mt-4 text-slate-300 leading-relaxed">
-          Do this once. Sign in, create the project under your account, and copy its key from{' '}
-          <Link href="/runs" className="text-blue-300 hover:text-blue-200">Runs</Link>.
-          LANGSMITH_PROJECT is the agent name, the ID beside that name, or the Tracing page address.
-          After that, <span className="text-slate-100">swarmos langsmith</span> reads the newest row and posts the analysis to Runs.
+          Do this once. Sign in, create a SwarmOS project on{' '}
+          <Link href="/runs" className="text-blue-300 hover:text-blue-200">Runs</Link>, and copy its CLI key.
+          You do not need LangSmith yet for that step. Afterward, paste your LangSmith key and project name into Terminal.
+          Then <span className="text-slate-100">swarmos langsmith</span> reads the newest row and posts the analysis to Runs.
           Add <span className="text-slate-100">--last 10</span> for several runs, or <span className="text-slate-100">--watch</span> to analyze each new run as it finishes.
         </p>
 
@@ -56,11 +56,11 @@ export default function StartPage() {
             <div>
               <h2 className="text-lg font-medium text-slate-100">Make a SwarmOS project</h2>
               <p className="mt-1 text-sm leading-relaxed text-slate-400">
-                This key is what lets the analysis show up on this website. You create it once.
+                This creates a home for your runs on SwarmOS and gives you a CLI key. LangSmith comes next.
               </p>
               <Callout from={false} title="Do this on SwarmOS">
                 Create an account or log in, then open <Link href="/runs" className="text-blue-300 hover:text-blue-200">Runs</Link>.
-                Type the name of your LangSmith project and click Project.
+                Type any project name and click Create project.
                 Copy the key that starts with <span className="text-slate-100">swarmos_</span> into Notes.
                 SwarmOS shows it once.
               </Callout>
@@ -70,9 +70,9 @@ export default function StartPage() {
           <li className="flex gap-4">
             <StepNumber>2</StepNumber>
             <div>
-              <h2 className="text-lg font-medium text-slate-100">Copy the LangSmith key and the Tracing page</h2>
+              <h2 className="text-lg font-medium text-slate-100">Copy the LangSmith key and project name</h2>
               <p className="mt-1 text-sm leading-relaxed text-slate-400">
-                The Tracing page is the table of runs. Its address stays the same every time you come back.
+                Do this after you have a SwarmOS project key. The Tracing page is the table of runs; its address stays the same every time you come back.
               </p>
               <Callout from title="Copy this from LangSmith">
                 Open Settings, then API Keys, and create a key. For this setup choose{' '}
@@ -80,7 +80,7 @@ export default function StartPage() {
                 Description can be SwarmOS. Copy the key when LangSmith shows it.
                 A <span className="text-slate-100">Service Key</span> is for an unattended job, such as CI.
                 <span className="text-slate-100"> Tracing Only</span> can write new traces, and SwarmOS needs to read the ones already there.
-                Then open your project and click Tracing, the page with the list of runs. Copy the address in the browser bar.
+                Then open your project and click Tracing, the page with the list of runs. Copy the agent name, the ID beside it, or the address in the browser bar.
               </Callout>
             </div>
           </li>
@@ -88,7 +88,7 @@ export default function StartPage() {
           <li className="flex gap-4">
             <StepNumber>3</StepNumber>
             <div>
-              <h2 className="text-lg font-medium text-slate-100">Save the connection in Terminal</h2>
+              <h2 className="text-lg font-medium text-slate-100">Paste into Terminal</h2>
               <p className="mt-1 text-sm leading-relaxed text-slate-400">
                 Run this in any folder. Put your LangSmith key on the blank line, and put the agent name, or the ID beside it, in quotes.
               </p>
