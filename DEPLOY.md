@@ -13,11 +13,11 @@ python scripts/verify_live.py https://<api>.onrender.com https://<site>.vercel.a
 ```
 
 
-| Piece | Host | Example URL |
+| Piece | Host | Live URL |
 |---|---|---|
-| Website | [Vercel](https://vercel.com) | `https://swarmos.vercel.app` |
-| API | [Render](https://render.com) | `https://swarmos-api.onrender.com` |
-| Database | [Neon](https://neon.tech) | private Postgres URL |
+| Website | [Vercel](https://vercel.com) project `swarmos` | `https://www.spareround.com` (also `https://spareround.com`, `https://swarmos-phi.vercel.app`) |
+| API | [Render](https://render.com) service `swarmos-api` | `https://swarmos-api-j78h.onrender.com` |
+| Database | [Neon](https://neon.tech) via Vercel Marketplace `swarmos-db` | private Postgres URL |
 
 A `*.vercel.app` address is a normal public HTTPS site. Anyone with the link can open it.
 
@@ -107,7 +107,7 @@ npm run dev
 
 ## Custom domain: spareround.com (full cutover)
 
-Canonical site: **`https://www.spareround.com`**. Apex `https://spareround.com` redirects to `www`. The API stays on Render (`https://<api>.onrender.com`).
+Canonical site: **`https://www.spareround.com`**. Apex `https://spareround.com` also serves the same SwarmOS deployment. The API stays on Render (`https://swarmos-api-j78h.onrender.com`).
 
 This domain was previously attached to the TeeTime/SpareRound Vercel project. Moving it to SwarmOS takes TeeTime offline on this hostname.
 
