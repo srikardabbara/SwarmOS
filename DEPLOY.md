@@ -105,10 +105,55 @@ cd frontend
 npm run dev
 ```
 
-## Custom domain later
+## Custom domain: spareround.com (full cutover)
 
-Attach a domain in the Vercel project settings, then:
+Canonical site: **`https://www.spareround.com`**. Apex `https://spareround.com` redirects to `www`. The API stays on Render (`https://<api>.onrender.com`).
 
-1. Update `SWARMOS_DASHBOARD_ORIGIN` on Render to `https://yourdomain.com`
-2. Update CLI exports to use that host for `SWARMOS_DASHBOARD_URL`
-3. Redeploy the API
+This domain was previously attached to the TeeTime/SpareRound Vercel project. Moving it to SwarmOS takes TeeTime offline on this hostname.
+
+### A. Deploy SwarmOS on a temporary URL first
+
+Complete sections 1–4 above so the SwarmOS Vercel project works on `*.vercel.app` before you move DNS.
+
+### B. Move the domain off TeeTime onto SwarmOS
+
+1. In Vercel, open the old **`spareround`** (TeeTime) project → **Domains**.
+2. Remove `spareround.com` and `www.spareround.com`.
+3. Open the **SwarmOS** Vercel project → **Domains** → add both:
+   - `www.spareround.com` (set as primary)
+   - `spareround.com`
+4. DNS is managed in **Wix → Domains → spareround.com → Manage DNS Records**. Keep the Resend email records (`resend._domainkey`, `send`, `resend`, `_dmarc`). Only change A/`www` CNAME if Vercel shows new target values.
+5. Wait until both domains show **Valid** in Vercel.
+
+### C. Production env after the domain is Valid
+
+**Vercel (SwarmOS)**
+
+| Variable | Value |
+|---|---|
+| `NEXT_PUBLIC_API_URL` | `https://<api>.onrender.com` |
+| `NEXT_PUBLIC_SITE_URL` | `https://www.spareround.com` |
+
+**Render (API)**
+
+| Variable | Value |
+|---|---|
+| `SWARMOS_DASHBOARD_ORIGIN` | `https://www.spareround.com,https://spareround.com` |
+
+Redeploy both services after changing env vars.
+
+**CLI**
+
+```bash
+export SWARMOS_API_URL=https://<api>.onrender.com
+export SWARMOS_DASHBOARD_URL=https://www.spareround.com
+export SWARMOS_API_KEY=swarmos_...
+```
+
+### D. Verify
+
+```bash
+python scripts/verify_live.py https://<api>.onrender.com https://www.spareround.com
+```
+
+Then open `https://www.spareround.com`, create an account, create a project, run `swarmos langsmith`, and confirm a run appears.
