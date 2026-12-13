@@ -234,20 +234,56 @@ export default function RunsPage() {
                     <h2 className="mt-1 text-xl font-semibold text-slate-100">{account.name}’s projects</h2>
                     <p className="mt-1 text-sm text-slate-400">Runs from every project below appear in this account.</p>
                   </div>
-                  <form onSubmit={createProject} className="flex flex-wrap gap-2">
-                    <input
-                      value={newProjectName}
-                      onChange={(event) => setNewProjectName(event.target.value)}
-                      placeholder="Project name"
-                      aria-label="SwarmOS project name"
-                      className="rounded-lg border border-slate-700 bg-slate-950/70 px-3 py-2 text-sm text-slate-100"
-                    />
-                    <button disabled={accountBusy || !newProjectName.trim()} className="flex items-center gap-1 rounded-lg border border-purple-400/30 bg-purple-500/15 px-3 py-2 text-sm text-purple-100 disabled:opacity-50">
-                      <Plus className="h-4 w-4" /> Create project
-                    </button>
-                  </form>
+                  {projects.length > 0 && (
+                    <form onSubmit={createProject} className="flex flex-wrap gap-2">
+                      <input
+                        value={newProjectName}
+                        onChange={(event) => setNewProjectName(event.target.value)}
+                        placeholder="Project name"
+                        aria-label="SwarmOS project name"
+                        className="rounded-lg border border-slate-700 bg-slate-950/70 px-3 py-2 text-sm text-slate-100"
+                      />
+                      <button disabled={accountBusy || !newProjectName.trim()} className="flex items-center gap-1 rounded-lg border border-purple-400/30 bg-purple-500/15 px-3 py-2 text-sm text-purple-100 disabled:opacity-50">
+                        <Plus className="h-4 w-4" /> Create project
+                      </button>
+                    </form>
+                  )}
                 </div>
-                {projects.length > 0 ? (
+
+                {projects.length === 0 && !createdKey && (
+                  <form
+                    onSubmit={createProject}
+                    className="mt-5 rounded-xl border border-purple-400/35 bg-purple-500/10 p-5"
+                  >
+                    <p className="text-xs font-semibold uppercase tracking-[0.18em] text-purple-200">Start here</p>
+                    <h3 className="mt-2 text-lg font-semibold text-slate-50">Create your first SwarmOS project</h3>
+                    <p className="mt-1 text-sm leading-relaxed text-slate-300">
+                      Pick any name to get a CLI key. You do not need LangSmith yet — connect it after.
+                    </p>
+                    <label htmlFor="new-project-name" className="mt-4 block text-sm font-medium text-slate-200">
+                      Project name
+                    </label>
+                    <div className="mt-2 flex flex-col gap-3 sm:flex-row">
+                      <input
+                        id="new-project-name"
+                        value={newProjectName}
+                        onChange={(event) => setNewProjectName(event.target.value)}
+                        placeholder="e.g. research-agents"
+                        aria-label="SwarmOS project name"
+                        autoFocus
+                        className="min-w-0 flex-1 rounded-lg border border-purple-300/40 bg-slate-950/80 px-4 py-3 text-base text-slate-100 placeholder:text-slate-500"
+                      />
+                      <button
+                        disabled={accountBusy || !newProjectName.trim()}
+                        className="flex shrink-0 items-center justify-center gap-2 rounded-lg bg-purple-500 px-5 py-3 text-sm font-medium text-white hover:bg-purple-400 disabled:opacity-50"
+                      >
+                        <Plus className="h-4 w-4" /> Create project
+                      </button>
+                    </div>
+                  </form>
+                )}
+
+                {projects.length > 0 && (
                   <div className="mt-4 flex flex-wrap gap-2">
                     {projects.map((project) => (
                       <span key={project.id} className="flex items-center gap-2 rounded-full border border-slate-700 bg-slate-950/60 py-1 pl-3 pr-1 text-sm text-slate-200">
@@ -258,10 +294,6 @@ export default function RunsPage() {
                       </span>
                     ))}
                   </div>
-                ) : (
-                  <p className="mt-4 text-sm text-slate-400">
-                    No projects yet. Create a SwarmOS project to get a CLI key. Connect LangSmith after.
-                  </p>
                 )}
                 <form onSubmit={claimProject} className="mt-5 flex flex-wrap items-center gap-2 border-t border-slate-800 pt-4">
                   <label htmlFor="claim-project-key" className="text-sm text-slate-400">Have an existing project key?</label>
@@ -297,13 +329,11 @@ export default function RunsPage() {
               </div>
             )}
 
-            {!loading && !error && traces.length === 0 && (
+            {!loading && !error && traces.length === 0 && !(account && projects.length === 0 && !createdKey) && (
               <div className="mx-auto max-w-2xl rounded-lg border border-slate-700/40 bg-slate-800/40 p-6">
-                <h2 className="text-xl font-semibold text-slate-100">{account && projects.length === 0 ? 'Create your first SwarmOS project' : 'Finish connecting LangSmith'}</h2>
+                <h2 className="text-xl font-semibold text-slate-100">Finish connecting LangSmith</h2>
                 <p className="mt-2 text-sm leading-relaxed text-slate-400">
-                  {account && projects.length === 0
-                    ? 'Name a project above to get a CLI key. You do not need a LangSmith project yet — connect LangSmith after you have the key.'
-                    : 'Analyses show up here after you run swarmos langsmith. The list refreshes itself while this page is open.'}
+                  Analyses show up here after you run swarmos langsmith. The list refreshes itself while this page is open.
                 </p>
                 {account && projects.length > 0 && !createdKey && (
                   <p className="mt-4 text-sm text-slate-400">Need the terminal setup? Create a new CLI key for a project above, or follow <Link href="/start" className="text-blue-300 hover:text-blue-200">Instructions</Link>.</p>
