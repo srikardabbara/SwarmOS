@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { api, hasAccountSession, ProjectKeyError, Trace } from '@/lib/api';
 import { displayAgentName } from '@/lib/agents';
@@ -9,6 +9,20 @@ import { SiteHeader } from '@/components/SiteHeader';
 import { ArrowLeft, CheckCircle2, XCircle } from 'lucide-react';
 
 export default function TracePage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex min-h-screen items-center justify-center bg-slate-950 text-slate-300">
+          Loading run…
+        </div>
+      }
+    >
+      <TracePageContent />
+    </Suspense>
+  );
+}
+
+function TracePageContent() {
   const params = useParams();
   const router = useRouter();
   const traceId = params.id as string;

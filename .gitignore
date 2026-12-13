@@ -85,3 +85,4 @@ Thumbs.db
 /traces/
 /test_results/
 .swarmos/
+.env.neon
